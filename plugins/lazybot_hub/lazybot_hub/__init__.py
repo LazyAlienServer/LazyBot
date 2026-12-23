@@ -155,7 +155,7 @@ async def _close(ws: web.WebSocketResponse) -> None:
         async with asyncio.timeout(0.3):
             await ws.close()
     except TimeoutError:
-        # Cancelling close aborts the transport.
+        # aiohttp calls transport.close() on cancellation. Buffered writes may still flush.
         return
 
 

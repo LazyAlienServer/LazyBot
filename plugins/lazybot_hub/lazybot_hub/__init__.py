@@ -19,6 +19,7 @@ if TYPE_CHECKING:
     from botqraft.api.types import QQPluginServerInterface
 
 _REQUEST_TIMEOUT = 5.0
+_HEARTBEAT = 20
 _ERRORS = ('command_denied', 'server_not_ready', 'busy', 'timeout')
 
 
@@ -185,7 +186,7 @@ class _Hub:
         if scheme != 'Bearer' or agent is None:
             self.logger.warning('Refused unauthorized agent from %s', request.remote)
             raise web.HTTPUnauthorized()
-        ws = web.WebSocketResponse(heartbeat=20, timeout=0.2)
+        ws = web.WebSocketResponse(heartbeat=_HEARTBEAT, timeout=0.2)
         await ws.prepare(request)
         if self.stopping:
             await _close(ws)

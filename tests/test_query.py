@@ -62,6 +62,22 @@ class Server:
         return self.process
 
 
+class ChangingServer(Server):
+    """A server that enters another state while a request is waiting."""
+
+    def __init__(self, *args, becomes, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.becomes = becomes
+
+    async def execute(self, command):
+        self.state = self.becomes
+        return await super().execute(command)
+
+    async def status(self):
+        self.state = self.becomes
+        return await super().status()
+
+
 hub = ModuleType('lazybot_hub')
 hub.RequestError, hub.ProcessStatus, hub.Server = RequestError, ProcessStatus, Server
 hub.servers = lambda: []
@@ -70,7 +86,7 @@ with patch.dict(sys.modules, {'lazybot_hub': hub}):
     import lazybot_query
 
 QUERIES = {'/list': lazybot_query.list_reply, '/status': lazybot_query.status_reply, '/mspt': lazybot_query.mspt_reply}
-ERRORS = [('timeout', '无响应'), ('busy', '无响应'), ('server_not_ready', '启动中'), ('disconnected', '失联'),
+ERRORS = [('timeout', '无响应'), ('busy', '无响应'), ('server_not_ready', '已停止'), ('disconnected', '失联'),
           ('command_denied', '需要更新')]
 
 
@@ -133,6 +149,45 @@ async def test_error_affects_only_its_server(ask, command, sent, code, text):
     assert text in failed
     expected = {'/list': 'Steve', '/status': '1/20', '/mspt': '6.98'}[command]
     assert reply.count(expected) == 2 and expected not in failed
+
+
+@pytest.mark.parametrize('becomes, text', [('stopped', '已停止'), ('starting', '启动中'), ('running', '已停止')])
+@pytest.mark.parametrize('command, outputs', [
+    ('/list', {PLAYERS: 'server_not_ready'}),
+    ('/mspt', {TIMES: 'server_not_ready'}),
+    ('/mspt', {TIMES: [' = 6.98 17.01 (13ms)'], RATE: 'server_not_ready'}),
+])
+async def test_not_ready_shows_current_state(ask, command, outputs, becomes, text):
+    assert await ask(command, ChangingServer('生存', outputs, becomes=becomes)) == f'生存：{text}'
+
+
+# Either request may be the one that fails; the other may have answered just before.
+@pytest.mark.parametrize('listed, process', [
+    ('server_not_ready', ProcessStatus(3900, 2 ** 30)),
+    (['There are 0 of a max of 20 players online: '], 'server_not_ready'),
+    ('timeout', 'server_not_ready'),
+    ('server_not_ready', 'server_not_ready'),
+])
+@pytest.mark.parametrize('becomes', ['stopped', 'running'])
+async def test_status_not_ready_means_stopped(ask, listed, process, becomes):
+    server = ChangingServer('生存', {LIST: listed}, process=process, becomes=becomes)
+    assert await ask('/status', server) == '生存：已停止\n  1.20.1'
+
+
+@pytest.mark.parametrize('listed, process, details', [
+    ('server_not_ready', ProcessStatus(3900, 2 ** 30), '1.20.1，运行 1 小时 5 分，内存 1.0 GB'),
+    (['There are 0 of a max of 20 players online: '], 'server_not_ready', '1.20.1'),
+])
+async def test_status_not_ready_while_starting(ask, listed, process, details):
+    server = ChangingServer('生存', {LIST: listed}, process=process, becomes='starting')
+    assert await ask('/status', server) == f'生存：启动中\n  {details}'
+
+
+@pytest.mark.parametrize('becomes, text', [('stopped', '已停止'), ('starting', '启动中'), ('running', '已停止')])
+async def test_status_proxy_not_ready(ask, becomes, text):
+    proxy = ChangingServer('代理', proxy=True, version=None, process='server_not_ready', becomes=becomes)
+    assert await ask('/status', proxy) == f'代理：{text}'
+    assert proxy.commands == []
 
 
 @pytest.mark.parametrize('command, sent', [('/list', PLAYERS), ('/status', LIST), ('/mspt', TIMES)])

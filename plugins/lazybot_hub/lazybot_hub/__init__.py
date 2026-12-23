@@ -192,9 +192,12 @@ class _Hub:
             return ws
         connection = _Connection(ws)
         previous = agent._replace(connection)
-        self.logger.info('Connected: %s', agent.name)
         try:
-            if previous is not None:
+            if previous is None:
+                self.logger.info('Connected: %s', agent.name)
+            else:
+                self.logger.warning('Replaced connection for %s. If this repeats, another instance may be using '
+                                    'the same join string.', agent.name)
                 await _close(previous.ws)
             async for message in ws:
                 if agent._connection is not connection:
@@ -214,7 +217,7 @@ class _Hub:
         finally:
             if agent._connection is connection:
                 agent._replace(None)
-            self.logger.info('Disconnected: %s', agent.name)
+                self.logger.info('Disconnected: %s', agent.name)
             await _close(ws)
         return ws
 

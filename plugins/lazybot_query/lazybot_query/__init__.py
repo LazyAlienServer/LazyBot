@@ -16,17 +16,17 @@ T = TypeVar('T')
 
 ONLINE = '在线'
 STARTING = '启动中'
+STOPPED = '已停止'
 DISCONNECTED = '失联'
 UNRESPONSIVE = '无响应'
 CARPET_UNAVAILABLE = 'Carpet 脚本不可用'
 NO_SERVERS = '没有可查询的服务器'
 
 # A None state may still turn out to be a proxy, so it must not receive commands.
-_STATE_TEXT = {'stopped': '已停止', 'starting': STARTING, None: '状态未知'}
+_STATE_TEXT = {'stopped': STOPPED, 'starting': STARTING, None: '状态未知'}
 _ERROR_TEXT = {
     'timeout': UNRESPONSIVE,
     'busy': UNRESPONSIVE,
-    'server_not_ready': STARTING,
     'disconnected': DISCONNECTED,
     'command_denied': 'agent 版本过旧，需要更新',
 }
@@ -45,6 +45,13 @@ def _unavailable(server: Server) -> str | None:
     return _STATE_TEXT.get(server.state)
 
 
+def _error_text(server: Server, error: RequestError) -> str:
+    # The hub updates the state before it raises server_not_ready. A server that is not starting has stopped.
+    if error.code == 'server_not_ready':
+        return STARTING if server.state == 'starting' else STOPPED
+    return _ERROR_TEXT[error.code]
+
+
 async def _attempt(request: Awaitable[T]) -> T | RequestError:
     try:
         return await request
@@ -57,7 +64,7 @@ async def _ask(server: Server, query: Callable[[Server], Awaitable[T]]) -> T | s
     if text := _unavailable(server):
         return text
     result = await _attempt(query(server))
-    return _ERROR_TEXT[result.code] if isinstance(result, RequestError) else result
+    return _error_text(server, result) if isinstance(result, RequestError) else result
 
 
 def _backends() -> list[Server]:
@@ -98,7 +105,11 @@ async def list_reply() -> str:
 
 async def _query_target_tps(server: Server) -> float:
     lines = await _attempt(server.execute(parsing.TICK_RATE))
-    target = None if isinstance(lines, RequestError) else parsing.parse_tick_rate(lines)
+    if isinstance(lines, RequestError):
+        if lines.code == 'server_not_ready':
+            raise lines
+        return _DEFAULT_TARGET_TPS
+    target = parsing.parse_tick_rate(lines)
     return _DEFAULT_TARGET_TPS if target is None else target
 
 
@@ -149,13 +160,21 @@ async def _status_entry(server: Server) -> str:
             requests.append(server.execute(parsing.LIST))
         process, *answers = await asyncio.gather(*map(_attempt, requests))
         text = text or ONLINE
+        not_ready = next((result for result in (process, *answers)
+                          if isinstance(result, RequestError) and result.code == 'server_not_ready'), None)
+        if not_ready is not None:
+            text = _error_text(server, not_ready)
+            # The other request may have answered just before the server went down.
+            answers = []
+            if text == STOPPED:
+                process = not_ready
         if not isinstance(process, RequestError):
             details += [f'运行 {_format_uptime(process.uptime)}', f'内存 {_format_memory(process.memory)}']
         elif process.code == 'disconnected':
             text = DISCONNECTED
         for lines in answers:
             if isinstance(lines, RequestError):
-                text = _ERROR_TEXT[lines.code]
+                text = _error_text(server, lines)
             else:
                 text = ONLINE
                 if count := parsing.parse_count(lines):

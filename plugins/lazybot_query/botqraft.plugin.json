@@ -1,0 +1,16 @@
+{
+  "id": "lazybot_query",
+  "version": "0.1.0",
+  "name": "LazyBot Query",
+  "description": {
+    "en_us": "Query players, status and MSPT of a Minecraft server network",
+    "zh_cn": "查询 Minecraft 群组服的玩家、运行状态和 MSPT"
+  },
+  "authors": ["tanh_Heng"],
+  "license": "LGPL-3.0-only",
+  "entrypoint": "lazybot_query",
+  "dependencies": {
+    "botqraft": ">=0.1.0",
+    "lazybot_hub": ">=0.1.0"
+  }
+}

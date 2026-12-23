@@ -206,6 +206,9 @@ class _Hub:
                 except (ValueError, OverflowError, RecursionError):
                     self.logger.warning('Malformed frame from %s', agent.name)
                     break
+        except ConnectionError:
+            # A peer can disappear while aiohttp sends an automatic pong.
+            pass
         finally:
             if agent._connection is connection:
                 agent._replace(None)

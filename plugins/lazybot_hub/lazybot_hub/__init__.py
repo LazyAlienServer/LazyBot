@@ -183,7 +183,7 @@ class _Hub:
         scheme, _, token = request.headers.get('Authorization', '').partition(' ')
         agent = self.agents.get(token)
         if scheme != 'Bearer' or agent is None:
-            self.logger.warning('Refused unauthorized agent')
+            self.logger.warning('Refused unauthorized agent from %s', request.remote)
             raise web.HTTPUnauthorized()
         ws = web.WebSocketResponse(heartbeat=20, timeout=0.2)
         await ws.prepare(request)

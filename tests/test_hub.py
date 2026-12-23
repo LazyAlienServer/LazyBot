@@ -8,6 +8,7 @@ import time
 from urllib.parse import urlsplit
 
 import aiohttp
+from aiohttp import web
 import pytest
 
 import lazybot_hub as hub
@@ -92,10 +93,11 @@ async def fails(call, code):
     assert error.value.code == code
 
 
-async def test_auth_and_last_known_state(host):
+async def test_auth_and_last_known_state(host, caplog):
     await host.load()
     await host.refused()
     await host.refused('fake-wrong-token')
+    assert 'Refused unauthorized agent from 127.0.0.1' in caplog.text
     assert [server.name for server in hub.servers()] == ['z', 'a']
     z, a = hub.servers()
     assert not a.connected and a.state is None and a.version is None and not a.proxy
@@ -162,20 +164,70 @@ async def test_disconnect_ends_pending_call(online):
     await fails(task, 'disconnected')
 
 
-async def test_replacement_isolates_old_frames_and_close(host, online):
-    server, old = online
-    async def stale_agent():
-        # Send as soon as the old call ends, before the TCP close reaches this client.
-        await fails(server.status(), 'disconnected')
-        await old.send_json({'type': 'state', 'state': 'stopped', 'version': None, 'proxy': True})
-        await response(old, original, error='busy')
+async def test_send_reset_is_disconnected(online, monkeypatch):
+    async def reset(ws, data):
+        raise ConnectionResetError
 
-    task = asyncio.create_task(stale_agent())
-    original = await old.receive_json(timeout=1)
+    monkeypatch.setattr(web.WebSocketResponse, 'send_json', reset)
+    server, _ = online
+    await fails(server.status(), 'disconnected')
+
+
+async def test_reset_during_automatic_pong(host, online, monkeypatch, caplog):
+    async def reset(ws, data):
+        raise ConnectionResetError
+
+    monkeypatch.setattr(web.WebSocketResponse, 'pong', reset)
+    server, ws = online
+    pending = asyncio.create_task(server.status())
+    await ws.receive_json(timeout=1)
+    await ws.ping()
+    await fails(pending, 'disconnected')
+    await ws.close()
+    await host.unload()
+    assert 'Disconnected: z' in caplog.messages
+    assert not any(record.exc_info or record.levelno >= logging.ERROR for record in caplog.records)
+
+
+async def test_missed_heartbeat_is_not_bad_content(host, monkeypatch, caplog):
+    monkeypatch.setattr(hub, '_HEARTBEAT', 0.1)
+    await host.load()
+    async with await host.connect() as ws:
+        server = hub.servers()[0]
+        pending = asyncio.create_task(server.status())
+        await ws.receive_json(timeout=1)
+        assert (await ws.receive(timeout=1)).type == aiohttp.WSMsgType.PING
+        await asyncio.wait_for(fails(pending, 'disconnected'), timeout=1)
+        assert not server.connected
+        assert 'Disconnected: z' in caplog.messages
+        assert 'Malformed frame' not in caplog.text
+
+
+async def test_replacement_isolates_old_frames_and_close(host, online, monkeypatch, caplog):
+    server, old = online
+    original_close = web.WebSocketResponse.close
+    old_handler_closing = asyncio.Event()
+    first_close = True
+
+    async def delayed_close(ws, **kwargs):
+        # Hold the replacement's close until the old handler reads a queued frame.
+        nonlocal first_close
+        if first_close:
+            first_close = False
+            await old_handler_closing.wait()
+        else:
+            old_handler_closing.set()
+        return await original_close(ws, **kwargs)
+
+    monkeypatch.setattr(web.WebSocketResponse, 'close', delayed_close)
+    pending = asyncio.create_task(server.status())
+    await old.receive_json(timeout=1)
     async with await host.connect() as new:
-        await task
+        await fails(pending, 'disconnected')
         current = asyncio.create_task(server.status())
         request = await new.receive_json(timeout=1)
+        await old.send_json({'type': 'state', 'state': 'stopped', 'version': None, 'proxy': True})
+        await response(old, request, error='busy')
         assert (await old.receive(timeout=1)).type == aiohttp.WSMsgType.CLOSE
         await old.close()
         await response(new, request, result={'uptime': 10, 'memory': 20})
@@ -183,6 +235,11 @@ async def test_replacement_isolates_old_frames_and_close(host, online):
         assert server.connected and server.state is None and not server.proxy
         await state(new)
         assert server.state == 'running'
+        messages = [r.getMessage() for r in caplog.records if r.name == host.logger.name]
+        assert 'Disconnected: z' not in messages
+        assert len(messages) == 1
+        assert 'Replaced connection for z' in messages[0]
+        assert 'another instance' in messages[0] and 'same join string' in messages[0]
 
 
 @pytest.mark.parametrize('bad', [

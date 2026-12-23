@@ -199,6 +199,8 @@ class _Hub:
             async for message in ws:
                 if agent._connection is not connection:
                     break
+                if message.type == WSMsgType.ERROR:
+                    break
                 try:
                     if message.type != WSMsgType.TEXT:
                         raise ValueError

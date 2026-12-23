@@ -1,0 +1,10 @@
+{
+  "id": "lazybot_hub",
+  "version": "0.1.0",
+  "name": "LazyBot Hub",
+  "description": "Connect LazyBot agents to BotQraft plugins over WebSocket",
+  "authors": ["tanh_Heng"],
+  "entrypoint": "lazybot_hub",
+  "dependencies": {"botqraft": ">=0.1.0"},
+  "license": "LGPL-3.0-only"
+}

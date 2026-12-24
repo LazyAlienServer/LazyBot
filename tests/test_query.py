@@ -84,8 +84,9 @@ hub.servers = lambda: []
 # The fake is visible only during this import, so tests of the real hub are unaffected.
 with patch.dict(sys.modules, {'lazybot_hub': hub}):
     import lazybot_query
+    from lazybot_query import mspt, players, status
 
-QUERIES = {'/list': lazybot_query.list_reply, '/status': lazybot_query.status_reply, '/mspt': lazybot_query.mspt_reply}
+QUERIES = {'/list': players.reply, '/status': status.reply, '/mspt': mspt.reply}
 ERRORS = [('timeout', '无响应'), ('busy', '无响应'), ('server_not_ready', '已停止'), ('disconnected', '失联'),
           ('command_denied', '需要更新')]
 

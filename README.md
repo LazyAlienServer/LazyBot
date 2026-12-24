@@ -59,18 +59,13 @@ flowchart LR
 
 ## 安装
 
-### 1. 打包插件
+### 1. 下载插件
 
-目前还没有发布版，需要自己打包：
+从 [Releases](https://github.com/LazyAlienServer/LazyBot/releases/latest) 下载三个插件包：
 
-```shell
-git clone https://github.com/LazyAlienServer/LazyBot.git
-cd LazyBot
-python -m pip install botqraft mcdreforged
-python pack.py
-```
-
-三个插件包会生成在 `dist/` 中。
+- `LazyBotHub-*.botqraft`
+- `LazyBotQuery-*.botqraft`
+- `LazyBotAgent-*.mcdr`
 
 ### 2. 安装 hub 和查询插件
 
@@ -136,6 +131,12 @@ hub 会为每台服务器生成一个接入串，保存在 `config/lazybot_hub/j
 ```shell
 python -m pip install botqraft mcdreforged "aiohttp>=3.12,<4" pytest pytest-asyncio
 python -m pytest
+```
+
+将三个插件打包到 `dist/`：
+
+```shell
+python pack.py
 ```
 
 想编写自己的 BotQraft 插件来查询服务器？请看 [lazybot_hub 的接口说明](plugins/lazybot_hub/README.md#供其他插件调用)。

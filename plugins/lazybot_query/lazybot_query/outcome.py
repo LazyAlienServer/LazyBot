@@ -1,8 +1,9 @@
-"""Query servers and turn unavailable states and request errors into reply text."""
+"""Query servers and turn unavailable states and request errors into Markdown reply text."""
 from collections.abc import Awaitable, Callable
 from typing import TypeVar
 
 import lazybot_hub
+from botqraft.api.qtext import QMarkdown
 from lazybot_hub import RequestError, Server
 
 T = TypeVar('T')
@@ -10,7 +11,7 @@ T = TypeVar('T')
 ONLINE = '在线'
 STARTING = '启动中'
 STOPPED = '已停止'
-DISCONNECTED = '失联'
+OFFLINE = '离线'
 UNRESPONSIVE = '无响应'
 CARPET_UNAVAILABLE = 'Carpet 脚本不可用'
 NO_SERVERS = '没有可查询的服务器'
@@ -20,9 +21,19 @@ _STATE_TEXT = {'stopped': STOPPED, 'starting': STARTING, None: '状态未知'}
 _ERROR_TEXT = {
     'timeout': UNRESPONSIVE,
     'busy': UNRESPONSIVE,
-    'disconnected': DISCONNECTED,
+    'disconnected': OFFLINE,
     'command_denied': 'agent 版本过旧，需要更新',
 }
+
+
+def literal(text: str) -> str:
+    """Escape text that comes from a server or the hub config for use in a Markdown reply."""
+    return QMarkdown().append(text).text
+
+
+def title(name: str) -> str:
+    """Format a server name as the start of its entry."""
+    return f'**{literal(name)}**'
 
 
 def backends() -> list[Server]:
@@ -33,7 +44,7 @@ def backends() -> list[Server]:
 def unavailable(server: Server) -> str | None:
     """Describe why the server cannot be queried now, or return None when it is running."""
     if not server.connected:
-        return DISCONNECTED
+        return OFFLINE
     return _STATE_TEXT.get(server.state)
 
 

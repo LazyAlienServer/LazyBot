@@ -21,7 +21,7 @@ def _format_memory(size: int) -> str:
 
 async def _entry(server: Server) -> str:
     text = outcome.unavailable(server)
-    details = [server.version] if server.version and not server.proxy else []
+    details = [outcome.literal(server.version)] if server.version and not server.proxy else []
     if text in (None, outcome.STARTING):
         requests = [server.status()]
         if text is None and not server.proxy:
@@ -39,7 +39,7 @@ async def _entry(server: Server) -> str:
         if not isinstance(process, RequestError):
             details += [f'运行 {_format_uptime(process.uptime)}', f'内存 {_format_memory(process.memory)}']
         elif process.code == 'disconnected':
-            text = outcome.DISCONNECTED
+            text = outcome.OFFLINE
         for lines in answers:
             if isinstance(lines, RequestError):
                 text = outcome.error_text(server, lines)
@@ -47,13 +47,13 @@ async def _entry(server: Server) -> str:
                 text = outcome.ONLINE
                 if count := parsing.parse_count(lines):
                     details.append(f'{count} 人')
-    entry = f'{server.name}：{text}'
-    return f'{entry}\n  ' + '，'.join(details) if details else entry
+    entry = f'{outcome.title(server.name)}：{text}'
+    return f'{entry}\n> ' + '，'.join(details) if details else entry
 
 
 async def reply() -> str:
-    """Build the /status reply."""
+    """Build the /status reply in Markdown."""
     servers = lazybot_hub.servers()
     if not servers:
         return outcome.NO_SERVERS
-    return '\n'.join(await asyncio.gather(*map(_entry, servers)))
+    return '\n\n'.join(await asyncio.gather(*map(_entry, servers)))

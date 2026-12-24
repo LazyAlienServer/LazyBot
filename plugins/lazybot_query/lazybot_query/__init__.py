@@ -3,13 +3,14 @@ from collections.abc import Awaitable, Callable
 from types import ModuleType
 
 from botqraft.api.command import QQCommandSource, SimpleCommandBuilder
+from botqraft.api.qtext import QMarkdown
 from botqraft.api.types import QQPluginServerInterface
 
 from . import mspt, players, status
 
 
 async def _answer(source: QQCommandSource, build_reply: Callable[[], Awaitable[str]]) -> None:
-    source.reply(await build_reply())
+    source.reply(QMarkdown(await build_reply()))
 
 
 def on_load(server: QQPluginServerInterface, prev_module: ModuleType | None) -> None:
@@ -21,4 +22,4 @@ def on_load(server: QQPluginServerInterface, prev_module: ModuleType | None) -> 
     builder.register(server)
     server.register_help_message('/list', {'zh_cn': '查看各服在线玩家和假人', 'en_us': 'List players and bots'})
     server.register_help_message('/status', {'zh_cn': '查看各服运行状态', 'en_us': 'Show server status'})
-    server.register_help_message('/mspt', {'zh_cn': '查看各服 MSPT 和估算 TPS', 'en_us': 'Show MSPT, estimated TPS'})
+    server.register_help_message('/mspt', {'zh_cn': '查看各服 MSPT 和 TPS', 'en_us': 'Show MSPT and TPS'})

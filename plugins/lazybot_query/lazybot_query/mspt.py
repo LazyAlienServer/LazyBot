@@ -33,13 +33,13 @@ async def _query(server: Server) -> str:
         result = await _query_target_tps(server), times
     target, times = result
     tps = min(target, 1000 / times.average) if times.average else target
-    return f'MSPT {times.average:.2f}，P95 {times.p95:.2f}，估算 TPS {tps:.1f}'
+    return f'MSPT **{times.average:.2f}**，P95 {times.p95:.2f}，TPS ~{tps:.1f}'
 
 
 async def reply() -> str:
-    """Build the /mspt reply."""
+    """Build the /mspt reply in Markdown."""
     servers = outcome.backends()
     if not servers:
         return outcome.NO_SERVERS
     results = await asyncio.gather(*(outcome.ask(server, _query) for server in servers))
-    return '\n'.join(f'{server.name}：{result}' for server, result in zip(servers, results))
+    return '\n\n'.join(f'{outcome.title(server.name)}：{result}' for server, result in zip(servers, results))

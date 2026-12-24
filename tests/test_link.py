@@ -164,7 +164,7 @@ async def link(tmp_path, unused_tcp_port, monkeypatch):
 
     def create(plugin=lazybot_agent, **options):
         mcdr = Mcdr(plugin, bot.join(), **options)
-        monkeypatch.setattr(plugin, '_sleep', mcdr.sleep)
+        monkeypatch.setattr(plugin.client, '_sleep', mcdr.sleep)
         created.append(mcdr)
         return mcdr
 
@@ -251,7 +251,7 @@ async def test_agents_sharing_a_join_string(link, monkeypatch):
     bot, create = link
     # MCDR gives every instance its own copy of the plugin modules.
     with monkeypatch.context() as patch:
-        for module in ('lazybot_agent', 'lazybot_agent.console'):
+        for module in [name for name in sys.modules if name.partition('.')[0] == 'lazybot_agent']:
             patch.delitem(sys.modules, module)
         copy = importlib.import_module('lazybot_agent')
     older, newest = create(label='first'), create(copy, label='second')
@@ -285,7 +285,7 @@ async def test_silent_console_times_out_in_the_agent(online, monkeypatch):
     bot, mcdr, server = online
     loop = asyncio.get_running_loop()
     with monkeypatch.context() as patch:
-        patch.setattr(lazybot_agent, '_TIMEOUT', 0.25)
+        patch.setattr(lazybot_agent.client, '_TIMEOUT', 0.25)
         start = loop.time()
         await fails(await hang(server, mcdr), 'timeout')
         # The hub's own limit keeps its real length, so an earlier timeout can only be the agent's.

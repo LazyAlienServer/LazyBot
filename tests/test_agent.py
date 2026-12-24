@@ -153,7 +153,7 @@ async def network(caplog, monkeypatch):
         delays.append(delay)
         await asyncio.sleep(0)
 
-    monkeypatch.setattr(agent, '_sleep', sleep)
+    monkeypatch.setattr(agent.client, '_sleep', sleep)
     hub.delays = delays
     async with TestServer(app) as http:
         server.join = f'lazybot://127.0.0.1:{http.port}/%E7%94%9F%E5%AD%98#{TOKEN}'
@@ -235,7 +235,7 @@ async def test_serial_requests(live):
 
 async def test_timeout_quarantines_until_late_marker(live, monkeypatch):
     server, hub = live
-    monkeypatch.setattr(agent, '_TIMEOUT', 0.1)
+    monkeypatch.setattr(agent.client, '_TIMEOUT', 0.1)
     await hub.send(1)
     end = await server.marker()
     await hub.send(2)
@@ -252,7 +252,7 @@ async def test_timeout_quarantines_until_late_marker(live, monkeypatch):
 @pytest.mark.parametrize('late', [False, True])
 async def test_marker_and_expired_timer_in_same_loop_turn(live, monkeypatch, late):
     server, hub = live
-    monkeypatch.setattr(agent, '_TIMEOUT', 0.1)
+    monkeypatch.setattr(agent.client, '_TIMEOUT', 0.1)
     await hub.send(1)
     marker = await server.marker()
     # Stall the loop so the filter timestamp, not callback dispatch order, decides the result.
@@ -271,12 +271,12 @@ async def test_queue_timeout_never_writes_or_quarantines(live, monkeypatch):
     server, hub = live
     await hub.send(1)
     first = await server.marker()
-    monkeypatch.setattr(agent, '_TIMEOUT', 0.05)
+    monkeypatch.setattr(agent.client, '_TIMEOUT', 0.05)
     await hub.send(2, 'tick query')
     await hub.expect(2, 'timeout')
     assert not server.line(first)
     await hub.expect(1, [])
-    monkeypatch.setattr(agent, '_TIMEOUT', 1)
+    monkeypatch.setattr(agent.client, '_TIMEOUT', 1)
     await hub.send(3)
     assert not server.line(await server.marker())
     await hub.expect(3, [])
@@ -340,7 +340,7 @@ async def test_status_while_execute_blocked(live, monkeypatch):
     await hub.send(3, None)
     await hub.expect(3, 'server_not_ready')
     server.status_gate.clear()
-    monkeypatch.setattr(agent, '_TIMEOUT', 0.05)
+    monkeypatch.setattr(agent.client, '_TIMEOUT', 0.05)
     await hub.send(4, None)
     await hub.expect(4, 'timeout')
     await unload(server)
@@ -425,7 +425,7 @@ async def test_unreadable_process_does_not_disconnect(live, monkeypatch, failure
             raise failure()
         return process(pid)
 
-    monkeypatch.setattr(agent, 'psutil', SimpleNamespace(Process=read_process, Error=psutil.Error))
+    monkeypatch.setattr(agent.metrics, 'psutil', SimpleNamespace(Process=read_process, Error=psutil.Error))
     server.pids = [123]
     await hub.send(1, None)
     await hub.expect(1, 'server_not_ready')
@@ -493,7 +493,7 @@ async def test_delayed_writer_skips_invalidated_capture(live, monkeypatch, stop)
 
     monkeypatch.setattr(server.filter, '_write', delayed)
     if not stop:
-        monkeypatch.setattr(agent, '_TIMEOUT', 0.1)
+        monkeypatch.setattr(agent.client, '_TIMEOUT', 0.1)
     await hub.send(1)
     await asyncio.wait_for(entered.wait(), 1)
     if stop:

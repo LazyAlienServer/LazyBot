@@ -289,7 +289,7 @@ async def test_silent_console_times_out_in_the_agent(online, monkeypatch):
         start = loop.time()
         await fails(await hang(server, mcdr), 'timeout')
         # The hub's own limit keeps its real length, so an earlier timeout can only be the agent's.
-        assert loop.time() - start < hub._REQUEST_TIMEOUT
+        assert loop.time() - start < hub.connection._REQUEST_TIMEOUT
         await fails(server.execute('tick rate'), 'busy')
     await mcdr.resume()
     assert await server.execute('tick query') == mcdr.answer('tick query')

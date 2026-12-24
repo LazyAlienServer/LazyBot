@@ -139,7 +139,7 @@ async def test_agent_error(online, code):
 async def test_timeout_and_cancellation_ignore_late_responses(online, monkeypatch):
     server, ws = online
     with monkeypatch.context() as patch:
-        patch.setattr(hub, '_REQUEST_TIMEOUT', 0.06)
+        patch.setattr(hub.connection, '_REQUEST_TIMEOUT', 0.06)
         task = asyncio.create_task(server.status())
         expired = await ws.receive_json(timeout=1)
         await fails(task, 'timeout')
@@ -190,7 +190,7 @@ async def test_reset_during_automatic_pong(host, online, monkeypatch, caplog):
 
 
 async def test_missed_heartbeat_is_not_bad_content(host, monkeypatch, caplog):
-    monkeypatch.setattr(hub, '_HEARTBEAT', 0.1)
+    monkeypatch.setattr(hub.hub, '_HEARTBEAT', 0.1)
     await host.load()
     async with await host.connect() as ws:
         server = hub.servers()[0]
